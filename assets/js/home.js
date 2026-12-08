@@ -224,6 +224,10 @@
     }));
   }
   renderNews();
+  // מחוברים: מה שכבר ראו בחשבון נטען רק עכשיו — הכרטיס מצויר מחדש פעם אחת כשהחשבון נטען
+  let newsAccount = S.me.account;
+  const offNews = S.me.onChange(() => { if (S.me.account !== newsAccount && !on.signal?.aborted) { newsAccount = S.me.account; renderNews(); } });
+  on.signal?.addEventListener('abort', offNews);
   U.reveal();
 
   // מספרים רצים כשהלוח נכנס למסך

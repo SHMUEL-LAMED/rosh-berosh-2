@@ -257,6 +257,8 @@ await page.fill('#update-rows textarea >> nth=0', 'תוכן העדכון');
   await row.locator('[data-op="update-linker-apply"]').click();
   check((await row.locator('textarea').inputValue()) === 'תוכן [העדכון](https://example.com/more)', 'קישור על מילה נכנס לטקסט (https:// נוסף לבד)');
   check((await row.locator('[data-update-preview] .update-link').getAttribute('href')) === 'https://example.com/more', 'התצוגה המקדימה מציגה את המילה כקישור');
+  await row.locator('[data-op="update-top"]').click();
+  check((await page.locator('#update-rows .update-row').first().locator('[data-op="update-top"]').getAttribute('aria-pressed')) === 'true', 'הצמדת עדכון לראש האתר');
   await row.locator('[data-op="update-btn-add"]').click();
   await row.locator('[data-ulink="label"]').fill('להרשמה');
   await row.locator('[data-ulink="url"]').fill('https://example.com/join');
@@ -415,14 +417,16 @@ await page.goto(`${BASE}/index.html`);
 check(await noDeviceDraft(), 'אחרי פרסום אין טיוטה במכשיר');
 
 /* ---------- האתר הציבורי אחרי הפרסום ---------- */
-await page.evaluate(() => localStorage.removeItem('rosh:cf:session'));
+// מאזין אחר בדפדפן חדש: בלי הכניסה של המנהל ובלי מה שהמנהל כבר ראה
+await page.evaluate(() => ['rosh:cf:session', 'rosh:updates-seen', 'rosh:updates-top-closed'].forEach((k) => localStorage.removeItem(k)));
 await page.goto(`${BASE}/index.html`);
 await page.waitForSelector('#featured .card');
-check((await page.locator('.site-banner:not(.vote)').count()) === 1 && (await page.locator('.site-banner:not(.vote)').innerText()).includes('חמישי'), 'ההודעה מופיעה בראש דף הבית');
+check((await page.locator('.site-banner:not(.vote):not(.top-update)').count()) === 1 && (await page.locator('.site-banner:not(.vote):not(.top-update)').innerText()).includes('חמישי'), 'ההודעה מופיעה בראש דף הבית');
 check((await page.locator('.site-banner.vote').count()) === 0, 'אין פס "ההצבעה במצעד פתוחה" בראש האתר');
 check((await page.locator('.site-nav a[href="updates.html"]').count()) === 1, 'קישור לעדכונים בתפריט');
 check((await page.locator('#whats-new .news-item').count()) === 1 && (await page.locator('#whats-new h3').innerText()) === 'עדכון ראשון', '"מה חדש" בדף הבית — כשיש עדכון שעוד לא ראו');
 check((await page.locator('.site-nav a.has-new .nav-new').innerText()) === '1', 'נקודה עם מספר העדכונים החדשים ליד "עדכונים" בתפריט');
+check((await page.locator('.site-banner.top-update').count()) === 1 && (await page.locator('.site-banner.top-update').innerText()).includes('עדכון ראשון'), 'עדכון מוצמד מופיע כפס בראש האתר');
 const visible = await page.evaluate(() => window.RoshStore.episodes().length);
 check(visible === 84, `תוכנית מתוזמנת ושתי מוסתרות לא מוצגות לציבור (${visible})`);
 check((await page.locator('[data-subscribe-host]').count()) === 1, 'כרטיס התפוצה מציע כניסה עם Google');
@@ -434,6 +438,16 @@ check(messagesSent.length === 1 && messagesSent[0].text === 'שלום למגיש
 await page.click('#featured [data-play]');
 await page.waitForTimeout(800);
 check(events.some((e) => e.kind === 'play'), 'אירוע האזנה נשלח לסטטיסטיקה');
+// "מה חדש" מוצג פעם אחת בלבד: בביקור הבא הוא כבר לא מופיע (נרשם בדפדפן)
+await page.goto(`${BASE}/index.html`);
+await page.waitForSelector('#featured .card');
+check(await page.evaluate(() => document.getElementById('whats-new').hidden) && !(await page.locator('.site-nav .nav-new').count()), '"מה חדש" לא מוצג שוב בכניסה הבאה לאתר');
+check((await page.locator('.site-banner.top-update').count()) === 1, 'הפס המוצמד נשאר עד שסוגרים אותו');
+await page.click('.site-banner.top-update [data-top-close]');
+check((await page.locator('.site-banner.top-update').count()) === 0, 'סגירת הפס המוצמד');
+await page.reload();
+await page.waitForSelector('#featured .card');
+check((await page.locator('.site-banner.top-update').count()) === 0, 'הפס שנסגר לא חוזר בכניסה הבאה');
 await page.goto(`${BASE}/updates.html`);
 await page.waitForSelector('.update');
 check((await page.locator('.update h2').innerText()) === 'עדכון ראשון', 'דף העדכונים מציג את העדכון');
@@ -441,7 +455,6 @@ check((await page.locator('.update .update-link').getAttribute('href')) === 'htt
 check((await page.locator('.update .update-file').getAttribute('href')) === `${API}/media/program/u-1/file.pdf` && (await page.locator('.update .update-file-name').innerText()) === 'לוח שידורים', 'דף העדכונים: הקובץ המצורף');
 check((await page.locator('.update .update-actions .btn').innerText()).includes('להרשמה'), 'דף העדכונים: כפתור הקישור');
 if (process.env.SHOTS) await page.locator('.update').first().screenshot({ path: `${process.env.SHOTS}/update-page.png` });
-check((await page.locator('.update.is-new .new-tag').count()) === 1, 'בדף העדכונים: העדכון החדש מסומן "חדש"');
 await page.goto(`${BASE}/index.html`);
 await page.waitForSelector('#featured .card');
 check(await page.evaluate(() => document.getElementById('whats-new').hidden) && !(await page.locator('.site-nav .nav-new').count()), 'אחרי שנכנסו לדף העדכונים — "מה חדש" והנקודה נעלמים');

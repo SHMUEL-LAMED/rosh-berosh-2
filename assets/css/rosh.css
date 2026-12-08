@@ -1543,3 +1543,6 @@ dialog.unsub-dlg, dialog.logout-dlg { width: min(520px, 94vw); }
 .unsub-done small { color: var(--text-2); }
 .unsub-done .btn { grid-column: 1 / -1; justify-self: start; }
 .unsub-dlg .section-title, .logout-dlg .section-title { flex-wrap: nowrap; } .unsub-dlg .section-title h2, .logout-dlg .section-title h2 { font-size: 32px; }
+/* עדכון מוצמד לראש האתר (ui.js topBar) */
+.site-banner.top-update .top-update-more { font-weight: 500; opacity: .85; }
+.site-banner.top-update .icon-btn { flex: none; }

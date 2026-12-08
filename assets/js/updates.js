@@ -13,8 +13,8 @@
   const list = (S.settings.updates || []).slice().sort((a, b) => Number(b.pinned) - Number(a.pinned) || (b.date || '').localeCompare(a.date || ''));
   const box = document.getElementById('updates');
   box.innerHTML = list.length ? list.map((u) => `
-<article class="card update${fresh.has(u.id) ? ' is-new' : ''}" data-reveal>
-  <time datetime="${esc(u.date)}">${esc(fmtDate(u.date) || '')}${fresh.has(u.id) ? '<span class="new-tag">חדש</span>' : ''}${u.pinned ? '<span class="pin">נעוץ</span>' : ''}</time>
+<article class="card update${fresh.has(u.id) ? ' is-new' : ''}" id="u-${esc(u.id)}" data-reveal>
+  <time datetime="${esc(u.date)}">${esc(fmtDate(u.date) || '')}${fresh.has(u.id) ? '<span class="new-tag">חדש</span>' : ''}${u.pinned || u.top ? '<span class="pin">נעוץ</span>' : ''}</time>
   ${u.title ? `<h2>${esc(u.title)}</h2>` : ''}
   ${u.text ? `<div class="update-text">${U.updateText(u.text)}</div>` : ''}
   ${U.updateExtras(u)}
@@ -22,4 +22,6 @@
   U.reveal();
   // נכנסתם לדף — כל העדכונים נחשבים "ראיתם" (הסימון "חדש" נשאר עד הביקור הבא)
   U.markUpdatesSeen();
+  // הגעה מהפס שבראש האתר: גלילה לעדכון עצמו
+  if (location.hash.startsWith('#u-')) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView({ block: 'start' });
 })();

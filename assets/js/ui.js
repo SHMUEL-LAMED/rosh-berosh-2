@@ -204,11 +204,23 @@
   });
 
   /* ---------- עדכונים חדשים ----------
-     עדכון "חדש" = מ־30 הימים האחרונים ועוד לא ראיתם אותו במכשיר הזה. מה שראיתם נשמר
-     במכשיר (rosh:updates-seen, רק מזהים — לא נתון אישי). ראיתם = לחצתם "הבנתי" או נכנסתם לדף העדכונים. */
-  const SEEN_KEY = 'rosh:updates-seen';
+     עדכון "חדש" = מ־30 הימים האחרונים ועוד לא הוצג לכם. מוצג פעם אחת בלבד: ברגע שהוצג (בכרטיס
+     "מה חדש" או בנקודה שבתפריט) הוא נרשם כ"ראיתם", וממשיך להופיע רק עד סוף הביקור הנוכחי (או עד
+     "הבנתי"). "ראיתם" נשמר גם בדפדפן (rosh:updates-seen, רק מזהים) וגם בחשבון (העדפה updatesSeen)
+     — כך שמי שראה בדפדפן אחד או בחשבון שלו לא יראה את זה שוב. */
+  const SEEN_KEY = 'rosh:updates-seen', CLOSED_KEY = 'rosh:updates-top-closed';
   const NEW_DAYS = 30;
-  function seenUpdates() { try { const v = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); return new Set(Array.isArray(v) ? v : []); } catch { return new Set(); } }
+  const readIds = (key) => { try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } };
+  const prefIds = (key) => { const v = window.RoshStore?.prefs?.get?.(key, []); return Array.isArray(v) ? v.map(String) : []; };
+  function seenUpdates() { return new Set([...readIds(SEEN_KEY), ...prefIds('updatesSeen')]); }
+  /** שומר מזהים גם בדפדפן וגם בחשבון (למחוברים) */
+  function rememberIds(lsKey, prefKey, ids) {
+    const all = new Set([...readIds(lsKey), ...prefIds(prefKey), ...ids]);
+    const list = [...all].slice(-300);
+    try { localStorage.setItem(lsKey, JSON.stringify(list)); } catch { /* */ }
+    const S = window.RoshStore;
+    if (S?.sb?.user && S.prefs && prefIds(prefKey).length !== list.length) S.prefs.set(prefKey, list);
+  }
   function recentUpdate(u) {
     if (!u?.date) return false;
     const S = window.RoshStore;
@@ -216,11 +228,19 @@
     const d = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${u.date}T00:00:00Z`)) / 86400000;
     return d >= 0 && d <= NEW_DAYS;
   }
-  /** העדכונים החדשים (שעוד לא ראיתם), מהחדש לישן */
+  // מה שהוצג בביקור הזה (נשאר בזיכרון גם במעבר בין דפים) — עד "הבנתי"
+  const shownNow = new Set();
+  /** מחוברים שהנתונים מהחשבון עוד לא נטענו: לא מציגים "חדש" עד שיודעים מה כבר ראו בחשבון */
+  const accountPending = () => { const S = window.RoshStore; return !!(S?.sb?.user && S.me && !S.me.account && !S.me.loaded); };
+  /** העדכונים החדשים (שעוד לא ראיתם), מהחדש לישן. מה שמוחזר כאן נרשם מיד כ"ראיתם" לביקורים הבאים. */
   function newUpdates() {
+    const all = window.RoshStore?.settings?.updates || [];
+    if (accountPending()) return all.filter((u) => shownNow.has(u.id));
     const seen = seenUpdates();
-    return (window.RoshStore?.settings?.updates || []).filter((u) => recentUpdate(u) && !seen.has(u.id))
-      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const fresh = all.filter((u) => shownNow.has(u.id) || (recentUpdate(u) && !seen.has(u.id)));
+    const added = fresh.filter((u) => !shownNow.has(u.id));
+    if (added.length) { added.forEach((u) => shownNow.add(u.id)); rememberIds(SEEN_KEY, 'updatesSeen', added.map((u) => u.id)); }
+    return fresh.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   }
   /* ---------- תוכן של עדכון ----------
      הטקסט נכתב בניהול בסימון פשוט: [מילה](כתובת) — קישור על מילה, **מודגש**, וכתובת גלויה הופכת
@@ -283,14 +303,39 @@
     }).join('')}</ul>` : ''}${links.length ? `<div class="actions update-actions">${links.map((l, i) => `<a class="btn small${i ? ' ghost' : ''}" ${linkAttrs(l.url)}>${esc(l.label || 'לפרטים')} <span>←</span></a>`).join('')}</div>` : ''}`;
   }
 
+  /** "הבנתי" / כניסה לדף העדכונים: העדכונים נרשמים כ"ראיתם" ויורדים מהתצוגה גם בביקור הזה */
   function markUpdatesSeen(ids) {
-    const all = seenUpdates();
-    (ids || (window.RoshStore?.settings?.updates || []).map((u) => u.id)).forEach((id) => all.add(id));
-    try { localStorage.setItem(SEEN_KEY, JSON.stringify([...all].slice(-300))); } catch { /* */ }
+    const list = (ids || (window.RoshStore?.settings?.updates || []).map((u) => u.id)).map(String);
+    list.forEach((id) => shownNow.delete(id));
+    rememberIds(SEEN_KEY, 'updatesSeen', list);
     repaintHeader();
   }
 
-  let headerActive = '';
+  /* ---------- עדכון מוצמד לראש האתר ----------
+     מנהל יכול להצמיד עדכון (top) — הוא מוצג כפס בראש כל הדפים עד שסוגרים אותו. הסגירה נזכרת
+     בדפדפן ובחשבון (updatesTopClosed). */
+  function topUpdate() {
+    const S = window.RoshStore;
+    if (accountPending()) return null;
+    const closed = new Set([...readIds(CLOSED_KEY), ...prefIds('updatesTopClosed')]);
+    return (S?.settings?.updates || []).filter((u) => u.top && !closed.has(u.id))
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0] || null;
+  }
+  function topBar() {
+    const u = topUpdate();
+    if (!u) return '';
+    const text = u.title || updatePlain(u.text).split('\n')[0];
+    const more = u.title && u.text ? updatePlain(u.text).split('\n')[0] : '';
+    return `<div class="site-banner top-update" role="status" data-top-update="${esc(u.id)}"><span class="site-banner-mark" aria-hidden="true">📌</span><p><b>${esc(text)}</b>${more ? ` <span class="top-update-more">${esc(more.length > 140 ? `${more.slice(0, 138).trim()}…` : more)}</span>` : ''}</p><a class="btn small" href="updates.html#u-${esc(u.id)}">לעדכון המלא <span>←</span></a><button type="button" class="icon-btn" data-top-close="${esc(u.id)}" aria-label="סגירה">✕</button></div>`;
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-top-close]');
+    if (!b) return;
+    rememberIds(CLOSED_KEY, 'updatesTopClosed', [b.dataset.topClose]);
+    repaintHeader();
+  });
+
+  let headerActive = '', lastAccount = null;
   function header(active, site) {
     headerActive = active;
     const user = window.RoshStore?.sb?.user || null;
@@ -325,7 +370,7 @@
     ${me}
     <button type="button" class="theme-toggle" data-theme-toggle aria-label="${themeLabel()}" title="${themeLabel()}"></button>
   </nav>
-</header>${banner()}${previewBar()}`;
+</header>${topBar()}${banner()}${previewBar()}`;
   }
 
   /* ---------- מצב בהיר / כהה ותנועה (theme.js), נשמרים בהעדפות החשבון ---------- */
@@ -559,7 +604,7 @@
     setTimeout(() => {
       const S = window.RoshStore;
       S?.onSession?.(() => repaintHeader());
-      S?.me?.onChange?.(() => applyPrefs());
+      S?.me?.onChange?.(() => { applyPrefs(); if (S.me.account !== lastAccount) { lastAccount = S.me.account; repaintHeader(); } });
       S?.ready?.then(() => applyPrefs());
     }, 0);
   }

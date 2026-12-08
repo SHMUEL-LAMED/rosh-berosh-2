@@ -1722,7 +1722,7 @@ ${window.RoshPopupAdmin?.siteCard() || ''}
 <div class="card">
   <div class="section-title"><div><p class="kicker">דף העדכונים</p><h2>מה חדש</h2></div><strong>${ups.length}</strong></div>
   <div class="card-body">
-    <p class="help">הודעות למאזינים בדף "עדכונים" באתר (הקישור מופיע בתפריט כשיש עדכונים). החדש ביותר למעלה; אפשר לנעוץ עדכון חשוב. בכל עדכון אפשר להפוך מילה לקישור (לכתובת או לקובץ), להדגיש, לצרף קבצים (PDF, Word, תמונות ועוד — עד 200MB) ולהוסיף כפתורי קישור.</p>
+    <p class="help">הודעות למאזינים בדף "עדכונים" באתר (הקישור מופיע בתפריט כשיש עדכונים). החדש ביותר למעלה; אפשר לנעוץ עדכון חשוב, או להצמיד אותו לראש האתר — פס בראש כל הדפים עד שהמאזין סוגר אותו. "מה חדש" מוצג לכל מאזין פעם אחת בלבד (לפי הדפדפן והחשבון). בכל עדכון אפשר להפוך מילה לקישור (לכתובת או לקובץ), להדגיש, לצרף קבצים (PDF, Word, תמונות ועוד — עד 200MB) ולהוסיף כפתורי קישור.</p>
     <div class="update-rows" id="update-rows">${renderUpdates(ups)}</div>
     <div class="track-tools"><button type="button" class="btn gold" data-op="update-add">+ עדכון חדש</button></div>
   </div>
@@ -1770,7 +1770,7 @@ ${window.RoshPopupAdmin?.siteCard() || ''}
     if (!ups.length) return '<div class="state" style="padding:20px"><p>עדיין אין עדכונים.</p></div>';
     return ups.map((u, i) => `
 <div class="update-row${u.pinned ? ' pinned' : ''}" data-i="${i}" data-uid="${esc(u.id)}">
-  <div class="update-head"><input data-uf="date" data-i="${i}" type="date" value="${esc(u.date)}" aria-label="תאריך" class="ltr"><input data-uf="title" data-i="${i}" value="${esc(u.title)}" placeholder="כותרת" aria-label="כותרת"><button type="button" class="chip" data-op="update-pin" data-i="${i}" aria-pressed="${!!u.pinned}">${u.pinned ? '📌 נעוץ' : 'נעיצה'}</button><button type="button" class="icon-btn del" data-op="update-del" data-i="${i}" aria-label="מחיקת העדכון">✕</button></div>
+  <div class="update-head"><input data-uf="date" data-i="${i}" type="date" value="${esc(u.date)}" aria-label="תאריך" class="ltr"><input data-uf="title" data-i="${i}" value="${esc(u.title)}" placeholder="כותרת" aria-label="כותרת"><button type="button" class="chip" data-op="update-pin" data-i="${i}" aria-pressed="${!!u.pinned}">${u.pinned ? '📌 נעוץ' : 'נעיצה'}</button><button type="button" class="chip" data-op="update-top" data-i="${i}" aria-pressed="${!!u.top}" title="פס בראש כל הדפים באתר, עד שהמאזין סוגר אותו">${u.top ? '⬆ מוצמד לראש האתר' : 'הצמדה לראש האתר'}</button><button type="button" class="icon-btn del" data-op="update-del" data-i="${i}" aria-label="מחיקת העדכון">✕</button></div>
   <div class="update-toolbar" role="toolbar" aria-label="עיצוב העדכון">
     <button type="button" class="chip" data-op="update-linker" data-i="${i}" title="סמנו מילה בטקסט ולחצו">🔗 קישור על מילה</button>
     <button type="button" class="chip" data-op="update-bold" data-i="${i}" title="סמנו מילים ולחצו"><b>מודגש</b></button>
@@ -2832,8 +2832,9 @@ ${proofCard()}
       case 'ai-transcript': if (e) { const st = A.ai.get(e.id) || {}; A.ai.set(e.id, st); if (st.transcript != null) { st.transcript = null; paintAi(); break; } try { const r = await S.sb.call(`/api/program/ai/transcript/${encodeURIComponent(e.id)}`); st.transcript = r.text || ''; if (!st.summary && r.summary) st.summary = r.summary; } catch (err) { st.transcript = ''; st.error = err.status === 404 ? 'עדיין אין תמלול לתוכנית הזו.' : err.message; } paintAi(); } break;
       // האתר
       case 'banner-toggle': { const bn = A.data.settings.banner || (A.data.settings.banner = {}); bn.enabled = !bn.enabled; if (bn.enabled && !bn.text) { U.notify('כתבו קודם את ההודעה.', 'info'); bn.enabled = false; } touch(); renderSite(); break; }
-      case 'update-add': A.data.settings.updates.unshift({ id: `u-${Date.now().toString(36)}`, date: S.todayIL(), title: '', text: '', link: '', pinned: false, links: [], files: [] }); touch(); $('#update-rows').innerHTML = renderUpdates(A.data.settings.updates); $('#update-rows input[data-uf="title"]')?.focus(); break;
+      case 'update-add': A.data.settings.updates.unshift({ id: `u-${Date.now().toString(36)}`, date: S.todayIL(), title: '', text: '', link: '', pinned: false, top: false, links: [], files: [] }); touch(); $('#update-rows').innerHTML = renderUpdates(A.data.settings.updates); $('#update-rows input[data-uf="title"]')?.focus(); break;
       case 'update-pin': { const u = A.data.settings.updates[i]; if (u) { u.pinned = !u.pinned; touch(); $('#update-rows').innerHTML = renderUpdates(A.data.settings.updates); } break; }
+      case 'update-top': { const u = A.data.settings.updates[i]; if (u) { u.top = !u.top; touch(); $('#update-rows').innerHTML = renderUpdates(A.data.settings.updates); } break; }
       case 'update-del': if (confirm('למחוק את העדכון?')) { A.data.settings.updates.splice(i, 1); touch(); renderSite(); } break;
       case 'season-add': { const y = new Date().getFullYear(); A.data.seasons.push({ id: uniqueSeasonId(String(y)), title: `עונת ${y}`, year: y, note: '' }); touch(); $('#season-rows').innerHTML = renderSeasonRows(); $$('#season-rows input[data-zf="title"]').pop()?.select(); break; }
       case 'season-del': { const s = A.data.seasons[i]; if (!s) break; const n = A.data.episodes.filter((x) => x.season === s.id).length; if (!confirm(`למחוק את העונה "${s.title}"?${n ? ` ${n} תוכניות יישארו בלי עונה.` : ''}`)) break; A.data.episodes.forEach((x) => { if (x.season === s.id) x.season = ''; }); A.data.seasons.splice(i, 1); touch(); renderSite(); break; }
